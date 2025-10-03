@@ -5,69 +5,65 @@ let cachedDb = null;
 
 async function connectToDatabase() {
   if (cachedDb) return cachedDb;
-  await client.connect();
+  if (!client.isConnected?.()) {
+    await client.connect();
+  }
   cachedDb = client.db('ExpanseTracker');
   return cachedDb;
 }
 
 export default async function handler(req, res) {
-  try {
-    const { userId } = req.body || {};
-    if (!userId) {
-      return res.status(400).json({ error: 'Missing userId' });
-    }
+  const { userid } = req.query;
 
+  if (!userid) {
+    return res.status(400).json({ error: 'Missing userid' });
+  }
+
+  try {
     const db = await connectToDatabase();
     const periodsCollection = db.collection('Periods');
     const usersCollection = db.collection('Users');
 
-    // Fetch all periods for the user
-    const periods = await periodsCollection.find({ UserId: userId }).toArray();
+    // Get all periods for the user
+    const periods = await periodsCollection.find({ UserId: userid }).toArray();
 
     let simplifiedPeriods = [];
-    let selectedPeriod = '';
+    let SelectedPeriod = '';
 
     if (periods.length > 0) {
       simplifiedPeriods = periods
-        .map((period) => ({
-          _id: period._id,
-          Name: period.Name,
-        }))
-        .reverse(); // latest first
+        .map((period) => ({ _id: period._id, Name: period.Name }))
+        .reverse();
 
-      const user = await usersCollection.findOne({
-        _id: new ObjectId(userId),
+      const user = await usersCollection.findOne({ _id: new ObjectId(userid) });
+      SelectedPeriod = user?.SelectedPeriod;
+
+      const checkSelect = await periodsCollection.findOne({
+        _id: SelectedPeriod,
       });
 
-      selectedPeriod = user?.SelectedPeriod;
-
-      // Check if selected period exists
-      const exists = await periodsCollection.findOne({
-        _id: new ObjectId(selectedPeriod),
-      });
-
-      if (!exists) {
-        // Default to first period
-        selectedPeriod = simplifiedPeriods[0]._id;
+      if (!checkSelect) {
+        // If SelectedPeriod is invalid, set it to the first period
         await usersCollection.updateOne(
-          { _id: new ObjectId(userId) },
-          { $set: { SelectedPeriod: selectedPeriod } }
+          { _id: new ObjectId(userid) },
+          { $set: { SelectedPeriod: simplifiedPeriods[0]._id } }
         );
+        SelectedPeriod = simplifiedPeriods[0]._id;
       }
     } else {
-      // No periods → clear selected
+      // No periods, clear SelectedPeriod
       await usersCollection.updateOne(
-        { _id: new ObjectId(userId) },
+        { _id: new ObjectId(userid) },
         { $set: { SelectedPeriod: '' } }
       );
     }
 
     return res.status(200).json({
       periods: simplifiedPeriods,
-      SelectedPeriod: selectedPeriod,
+      SelectedPeriod,
     });
   } catch (err) {
-    console.error('Error fetching periods:', err);
-    return res.status(500).json({ error: 'Internal Server Error' });
+    console.error(err);
+    return res.status(500).json({ error: 'Internal server error' });
   }
 }
