@@ -5,33 +5,38 @@ let cachedDb = null;
 
 async function connectToDatabase() {
   if (cachedDb) return cachedDb;
-  await client.connect();
+  if (!client.isConnected?.()) {
+    await client.connect();
+  }
   cachedDb = client.db('ExpanseTracker');
   return cachedDb;
 }
 
 export default async function handler(req, res) {
+  const { mail, password } = req.query;
+
+  if (!mail || !password) {
+    return res
+      .status(400)
+      .json({ success: false, message: 'Missing mail or password' });
+  }
+
   try {
-    const { mail, password } = req.body || {};
-
-    if (!mail || !password) {
-      return res
-        .status(400)
-        .json({ success: false, message: 'Missing mail or password' });
-    }
-
     const db = await connectToDatabase();
     const usersCollection = db.collection('Users');
 
+    // Check if user already exists
     const existingUser = await usersCollection.findOne({ mail });
-
     if (existingUser) {
-      return res.status(409).json({
-        success: false,
-        message: 'User with this email already exists.',
-      });
+      return res
+        .status(409)
+        .json({
+          success: false,
+          message: 'User with this email already exists.',
+        });
     }
 
+    // Create new user
     const newUser = {
       mail,
       password,
@@ -51,9 +56,11 @@ export default async function handler(req, res) {
     }
   } catch (error) {
     console.error('Error inserting user:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'An error occurred during registration.',
-    });
+    return res
+      .status(500)
+      .json({
+        success: false,
+        message: 'An error occurred during registration.',
+      });
   }
 }

@@ -5,23 +5,26 @@ let cachedDb = null;
 
 async function connectToDatabase() {
   if (cachedDb) return cachedDb;
-  await client.connect();
+  if (!client.isConnected?.()) {
+    await client.connect();
+  }
   cachedDb = client.db('ExpanseTracker');
   return cachedDb;
 }
 
 export default async function handler(req, res) {
-  try {
-    const { periodId } = req.body || {};
-    if (!periodId) {
-      return res.status(400).json({ error: 'Missing periodId' });
-    }
+  const { periodid } = req.query;
 
+  if (!periodid) {
+    return res.status(400).json({ error: 'Missing periodid' });
+  }
+
+  try {
     const db = await connectToDatabase();
     const periodsCollection = db.collection('Periods');
 
     const result = await periodsCollection.deleteOne({
-      _id: new ObjectId(periodId),
+      _id: new ObjectId(periodid),
     });
 
     if (result.deletedCount === 1) {
@@ -30,7 +33,7 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: 'Period not found' });
     }
   } catch (err) {
-    console.error('Delete period error:', err);
+    console.error(err);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
 }

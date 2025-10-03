@@ -5,24 +5,29 @@ let cachedDb = null;
 
 async function connectToDatabase() {
   if (cachedDb) return cachedDb;
-  await client.connect();
+  if (!client.isConnected?.()) {
+    await client.connect();
+  }
   cachedDb = client.db('ExpanseTracker');
   return cachedDb;
 }
 
 export default async function handler(req, res) {
-  try {
-    const { periodId, expanseId } = req.body || {};
-    if (!periodId || expanseId === undefined) {
-      return res.status(400).json({ error: 'Missing periodId or expanseId' });
-    }
+  const { periodid, id } = req.query;
 
+  if (!periodid || !id) {
+    return res.status(400).json({ error: 'Missing required parameters' });
+  }
+
+  const ExpanseIdToDelete = parseFloat(id);
+
+  try {
     const db = await connectToDatabase();
     const periodsCollection = db.collection('Periods');
 
     const result = await periodsCollection.updateOne(
-      { _id: new ObjectId(periodId) },
-      { $pull: { Expanses: { Id: parseFloat(expanseId) } } }
+      { _id: new ObjectId(periodid) },
+      { $pull: { Expanses: { Id: ExpanseIdToDelete } } }
     );
 
     if (result.modifiedCount === 1) {
@@ -31,7 +36,7 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: 'Expense not found' });
     }
   } catch (err) {
-    console.error('Delete expense error:', err);
+    console.error(err);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
 }

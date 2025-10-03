@@ -3,48 +3,45 @@ import { MongoClient, ObjectId } from 'mongodb';
 const client = new MongoClient(process.env.MONGODB_URI);
 let cachedDb = null;
 
-// Connect to MongoDB and cache the connection
 async function connectToDatabase() {
   if (cachedDb) return cachedDb;
-  await client.connect();
+  if (!client.isConnected?.()) {
+    await client.connect();
+  }
   cachedDb = client.db('ExpanseTracker');
   return cachedDb;
 }
 
 export default async function handler(req, res) {
+  const { userid, periodname, periodbudget } = req.query;
+
+  if (!userid || !periodname || !periodbudget) {
+    return res.status(400).json({ error: 'Missing required parameters' });
+  }
+
+  const newPeriod = {
+    UserId: userid,
+    Name: periodname,
+    Budget: parseFloat(periodbudget),
+    Expanses: [],
+  };
+
   try {
-    const { userId, periodName, periodBudget } = req.body || {};
-
-    // Validate required fields
-    if (!userId || !periodName || periodBudget === undefined) {
-      return res.status(400).json({ error: 'Missing required fields' });
-    }
-
     const db = await connectToDatabase();
     const periodsCollection = db.collection('Periods');
     const usersCollection = db.collection('Users');
 
-    // Create new period object
-    const newPeriod = {
-      UserId: userId,
-      Name: periodName,
-      Budget: parseFloat(periodBudget),
-      Expanses: [],
-    };
-
-    // Insert new period into the collection
     const result = await periodsCollection.insertOne(newPeriod);
 
     if (result.insertedId) {
       const newPeriodId = result.insertedId;
 
-      // Update user's selected period
+      // Update user's SelectedPeriod
       await usersCollection.updateOne(
-        { _id: new ObjectId(userId) },
+        { _id: new ObjectId(userid) },
         { $set: { SelectedPeriod: newPeriodId } }
       );
 
-      // Respond with success
       return res.status(201).json({
         message: 'Adding new period successful',
         periodId: newPeriodId,
@@ -53,7 +50,7 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: 'Adding new period failed' });
     }
   } catch (err) {
-    console.error('Error in addPeriod handler:', err);
+    console.error(err);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
 }
