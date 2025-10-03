@@ -11,11 +11,6 @@ async function connectToDatabase() {
 }
 
 export default async function handler(req, res) {
-  if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method Not Allowed' });
-  }
-
   try {
     const { mail, password } = req.body || {};
 
@@ -31,12 +26,10 @@ export default async function handler(req, res) {
     const existingUser = await usersCollection.findOne({ mail });
 
     if (existingUser) {
-      return res
-        .status(409)
-        .json({
-          success: false,
-          message: 'User with this email already exists.',
-        });
+      return res.status(409).json({
+        success: false,
+        message: 'User with this email already exists.',
+      });
     }
 
     const newUser = {
@@ -58,11 +51,9 @@ export default async function handler(req, res) {
     }
   } catch (error) {
     console.error('Error inserting user:', error);
-    return res
-      .status(500)
-      .json({
-        success: false,
-        message: 'An error occurred during registration.',
-      });
+    return res.status(500).json({
+      success: false,
+      message: 'An error occurred during registration.',
+    });
   }
 }
